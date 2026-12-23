@@ -46,6 +46,18 @@ pub(super) unsafe fn open_launcher() -> bool {
     true
 }
 
+/// Win pressed and let go on its own: Start, or the search card for who chose it (topbar-win-search.txt).
+pub(super) unsafe fn win_alone() {
+    if !win_opens_search(opt(Opt::WinSearch), fly::is_open(fly::Kind::Start)) || !open_launcher() {
+        fly::toggle(fly::Kind::Start); // also when rs-launcher does not run: the key must always open something
+    }
+}
+
+/// An open Start (its button opened it) is closed by the key as ever, whatever the key opens.
+fn win_opens_search(choice: u32, start_open: bool) -> bool {
+    choice == 1 && !start_open
+}
+
 /// Opens Windows Terminal when its app execution alias exists, falling back to PowerShell.
 pub(crate) unsafe fn open_terminal() {
     let wt = std::env::var_os("LOCALAPPDATA")
@@ -125,5 +137,18 @@ pub(super) unsafe fn handle_appcommand(hwnd: HWND, cmd: u32) -> bool {
         APPCOMMAND_LAUNCH_MAIL => { open(&wide("mailto:")); true }
         APPCOMMAND_BROWSER_SEARCH => open_launcher(),
         _ => false,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::win_opens_search;
+
+    #[test]
+    fn win_opens_search_only_when_chosen_and_start_is_closed() {
+        assert!(!win_opens_search(0, false)); // the default: Start
+        assert!(win_opens_search(1, false));
+        assert!(!win_opens_search(1, true)); // the key closes an open Start
+        assert!(!win_opens_search(7, false)); // a damaged file: the default
     }
 }

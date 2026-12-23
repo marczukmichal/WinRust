@@ -152,7 +152,7 @@ unsafe fn reset_section(h: HWND, s: usize) {
             st::set_align_left(!i18n::win11());
             st::set_start_left(false);
             st::set_tray_all(false);
-            off!(Opt::StartFirst, Opt::NeverCombine, Opt::NoSearch, Opt::SearchPill, Opt::NoTaskView, Opt::NoStore, Opt::StartGrid, Opt::StartAll, Opt::NoDiscordCount, Opt::Keyboard, Opt::NoGear, Opt::NoStartPins, Opt::RecycleBin, Opt::PowerOrder, Opt::CpuWidget, Opt::MemWidget, Opt::GpuWidget, Opt::NetWidget, Opt::CompactStats);
+            off!(Opt::StartFirst, Opt::NeverCombine, Opt::NoSearch, Opt::SearchPill, Opt::NoTaskView, Opt::NoStore, Opt::StartGrid, Opt::StartAll, Opt::NoDiscordCount, Opt::Keyboard, Opt::NoGear, Opt::WinSearch, Opt::NoStartPins, Opt::RecycleBin, Opt::PowerOrder, Opt::CpuWidget, Opt::MemWidget, Opt::GpuWidget, Opt::NetWidget, Opt::CompactStats);
             crate::set_power_shown(true);
             refresh_buttons();
             second::invalidate();
@@ -1167,6 +1167,10 @@ unsafe fn rows(s: usize) -> Vec<Row> {
                 // the hide list is a text file: one exe name or icon GUID per line (#1214)
                 Row::new(t!("Скрытые значки трея (текстовый файл)", "Hidden tray icons (text file)", ja: "非表示にするトレイ アイコン (テキスト ファイル)", pt: "Ícones da bandeja ocultos (arquivo de texto)", zh: "隐藏的托盘图标（文本文件）", es: "Iconos de bandeja ocultos (archivo de texto)", de: "Ausgeblendete Taskleistensymbole (Textdatei)", fr: "Icônes de la barre masquées (fichier texte)", tr: "Gizlenen tray simgeleri (metin dosyası)", tw: "隱藏的通知列圖示 (文字檔)", ko: "숨길 트레이 아이콘 (텍스트 파일)", uk: "Приховані значки трея (текстовий файл)"), Kind::Action, |_| edit_hide_file()).hint(t!("по одному имени программы или GUID на строку", "one exe name or GUID per line", ja: "行ごとに 1 つの exe 名または GUID", pt: "um nome exe ou GUID por linha", zh: "每行一个程序名或 GUID", es: "un nombre exe o GUID por línea", de: "ein exe-Name oder eine GUID pro Zeile", fr: "un nom exe ou un GUID par ligne", tr: "satır başına bir exe adı veya GUID", tw: "每行一個程式名稱或 GUID", ko: "줄마다 exe 이름 또는 GUID 하나", uk: "по одній назві exe або GUID на рядок")),
                 head(t!("Параметры", "Settings", ja: "設定", pt: "Configurações", zh: "设置", es: "Configuración", de: "Einstellungen", fr: "Paramètres", tw: "設定", uk: "Параметри")),
+                // without rust-search running Win keeps opening Start
+                choice(t!("Клавиша Win открывает", "The Win key opens", ja: "Win キーで開くもの", pt: "A tecla Win abre", zh: "Win 键打开", cs: "Klávesa Win otevře", es: "La tecla Win abre", de: "Win-Taste öffnet", fr: "La touche Win ouvre", tr: "Win tuşu şunu açar", tw: "按下 Win 鍵時開啟", ko: "Win 키로 열기", uk: "Клавіша Win відкриває"),
+                    &[(0u32, t!("Пуск", "Start", ja: "スタート", pt: "Iniciar", zh: "开始菜单", es: "Inicio", fr: "Démarrer", tr: "Başlat", tw: "開始", ko: "시작", uk: "Пуск").to_string()), (1, t!("Поиск", "Search", ja: "検索", pt: "Pesquisa", zh: "搜索", cs: "Hledání", es: "Buscar", de: "Suche", fr: "Recherche", tr: "Ara", tw: "搜尋", ko: "검색", uk: "Пошук").to_string())],
+                    crate::opt(Opt::WinSearch), |v| crate::set_opt(Opt::WinSearch, v)),
                 choice(t!("Win+I открывает", "Win+I opens", ja: "Win+I で開くもの", pt: "Win+I abre", zh: "Win+I 打开", es: "Win+I abre", de: "Win+I öffnet", fr: "Win+I ouvre", tw: "按下 Win+I 時開啟", uk: "Win+I відкриває"),
                     &[(false, t!("Параметры WinRust", "WinRust Settings", tw: "WinRust 設定", uk: "Параметри WinRust").to_string()), (true, t!("Параметры Windows", "Windows Settings", ja: "Windows の設定", pt: "Configurações do Windows", zh: "Windows 设置", es: "Configuración de Windows", de: "Windows-Einstellungen", fr: "Paramètres Windows", tw: "Windows 設定", uk: "Параметри Windows").to_string())],
                     winrust_common::settings::native(), winrust_common::settings::set_native),
