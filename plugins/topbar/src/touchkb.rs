@@ -1,8 +1,8 @@
 //! The touch keyboard button (#195), on the bar and in Start's search field: the touch keyboard (TabTip), else the classic
 //! on-screen keyboard (osk).
 //!
-//! Without Explorer as the shell Windows accepts the request (`Toggle` answers S_OK) and shows nothing (#1539), so its
-//! answer proves nothing: what counts is a keyboard on the screen, and osk opens when there is none after a moment.
+//! `Toggle` answers S_OK whether or not a keyboard appears (#1539), so its answer proves nothing: what counts is a keyboard
+//! on the screen, and osk opens when there is none after a moment.
 
 use super::*;
 use windows_sys::Win32::Graphics::Dwm::{DWMWA_CLOAKED, DwmGetWindowAttribute};
@@ -52,7 +52,7 @@ unsafe fn switch() {
             }
         }
     }
-    if !hiding && !wait(1000, || shown()) {
+    if !hiding && !wait(2000, || shown()) {
         start("osk.exe");
     }
 }
@@ -80,39 +80,47 @@ fn wait(ms: u32, f: impl Fn() -> bool) -> bool {
     })
 }
 
-/// The touch keyboard is on the screen.
+/// The touch keyboard is on the screen. Looked up class by class with FindWindowEx: EnumWindows leaves out the windows
+/// Windows 11 draws it in, and osk then opened over a keyboard that was already there.
 unsafe fn shown() -> bool {
-    unsafe extern "system" fn look(h: HWND, found: LPARAM) -> i32 {
-        let mut class = [0u16; 64];
-        let n = GetClassNameW(h, class.as_mut_ptr(), class.len() as i32).max(0) as usize;
-        let class = String::from_utf16_lossy(&class[..n]);
-        if IsWindowVisible(h) == 0 || !HOSTS.contains(&class.as_str()) {
-            return 1;
+    HOSTS.iter().any(|(class, _)| {
+        let name = wide(class);
+        let mut h: HWND = null_mut();
+        // the order of the windows can change on the way: never walk them forever
+        for _ in 0..500 {
+            h = FindWindowExW(null_mut(), h, name.as_ptr(), null());
+            if h.is_null() {
+                break;
+            }
+            if IsWindowVisible(h) == 0 {
+                continue;
+            }
+            let mut cloaked = 0u32;
+            DwmGetWindowAttribute(h, DWMWA_CLOAKED as u32, &mut cloaked as *mut u32 as *mut _, 4);
+            let mut r: RECT = zeroed();
+            GetWindowRect(h, &mut r);
+            if is_keyboard(class, &exe_of(h), cloaked != 0, r.right - r.left, r.bottom - r.top) {
+                return true;
+            }
         }
-        let mut cloaked = 0u32;
-        DwmGetWindowAttribute(h, DWMWA_CLOAKED as u32, &mut cloaked as *mut u32 as *mut _, 4);
-        let mut r: RECT = zeroed();
-        GetWindowRect(h, &mut r);
-        if !is_keyboard(&class, &exe_of(h), cloaked != 0, r.right - r.left, r.bottom - r.top) {
-            return 1;
-        }
-        *(found as *mut bool) = true;
-        0
-    }
-    let mut found = false;
-    EnumWindows(Some(look), &mut found as *mut bool as LPARAM);
-    found
+        false
+    })
 }
 
-/// The window classes the touch keyboard lives in: Windows 10's own one, and the app window of Windows 11's.
-const HOSTS: [&str; 2] = ["IPTip_Main_Window", "Windows.UI.Core.CoreWindow"];
+/// The window classes the touch keyboard lives in, each with its program: Windows 10's own one (TabTip's path may be
+/// unreadable), and Windows 11's, an app window of TextInputHost or, without Explorer, a frame of ShellAppRuntime around it.
+const HOSTS: [(&str, &str); 3] = [
+    ("IPTip_Main_Window", ""),
+    ("Windows.UI.Core.CoreWindow", "TextInputHost.exe"),
+    ("ApplicationFrameWindow", "ShellAppRuntime.exe"),
+];
 
 /// Whether a visible window is the touch keyboard. Its host keeps the window while the keyboard is away, cloaked or as a
-/// leftover of a few pixels; the app window class is every Store app's, so there the program decides.
+/// small leftover; the app window classes are every Store app's, so there the program decides.
 fn is_keyboard(class: &str, exe: &str, cloaked: bool, w: i32, h: i32) -> bool {
     let file = exe.rsplit('\\').next().unwrap_or("");
-    let host = class == HOSTS[0] || class == HOSTS[1] && file.eq_ignore_ascii_case("TextInputHost.exe");
-    host && !cloaked && w >= 100 && h >= 50
+    let host = HOSTS.iter().any(|(c, program)| *c == class && (program.is_empty() || file.eq_ignore_ascii_case(program)));
+    host && !cloaked && w >= 200 && h >= 150
 }
 
 #[cfg(test)]
@@ -120,15 +128,22 @@ mod tests {
     use super::*;
 
     const HOST: &str = r"C:\Windows\SystemApps\MicrosoftWindows.Client.CBS_cw5n1h2txyewy\TextInputHost.exe";
+    const RUNTIME: &str = r"C:\Windows\System32\ShellAppRuntime.exe";
 
     #[test]
     fn only_a_keyboard_on_the_screen_counts() {
-        assert!(is_keyboard(HOSTS[1], HOST, false, 1920, 600));
-        assert!(is_keyboard(HOSTS[0], "", false, 1200, 400)); // Windows 10; TabTip's path may be unreadable
-        // Windows without Explorer after a Toggle that answered S_OK: the host's window is there, cloaked (#1539)
-        assert!(!is_keyboard(HOSTS[1], HOST, true, 1920, 1080));
-        assert!(!is_keyboard(HOSTS[1], HOST, false, 1, 1));
-        assert!(!is_keyboard(HOSTS[1], r"C:\Windows\SystemApps\ShellExperienceHost.exe", false, 1920, 600));
+        let (win10, app, frame) = (HOSTS[0].0, HOSTS[1].0, HOSTS[2].0);
+        assert!(is_keyboard(app, HOST, false, 1920, 600));
+        assert!(is_keyboard(win10, "", false, 1200, 400));
+        // Windows 11 without Explorer: the size it had there, and the same window while the keyboard is away
+        assert!(is_keyboard(frame, RUNTIME, false, 1516, 898));
+        assert!(!is_keyboard(frame, RUNTIME, true, 1516, 898));
+        assert!(!is_keyboard(frame, RUNTIME, false, 258, 71));
+        assert!(!is_keyboard(app, HOST, true, 1920, 1080));
+        assert!(!is_keyboard(app, HOST, false, 1, 1));
+        // every Store app's window has these classes too
+        assert!(!is_keyboard(app, r"C:\Windows\SystemApps\ShellExperienceHost.exe", false, 1920, 600));
+        assert!(!is_keyboard(frame, r"C:\Windows\System32\ApplicationFrameHost.exe", false, 1516, 898));
         assert!(!is_keyboard("Notepad", HOST, false, 1920, 600));
     }
 
@@ -146,15 +161,18 @@ mod tests {
     #[test]
     #[ignore]
     fn a_click_shows_a_keyboard_and_the_next_one_puts_it_away() {
-        let up = || unsafe {
-            let osk = FindWindowW(wide("OSKMainClass").as_ptr(), null());
-            shown() || !osk.is_null() && IsWindowVisible(osk) != 0
+        let osk = || unsafe {
+            let h = FindWindowW(wide("OSKMainClass").as_ptr(), null());
+            !h.is_null() && IsWindowVisible(h) != 0
         };
-        assert!(!up(), "a keyboard is already open");
+        let touch = || unsafe { shown() };
+        assert!(!touch() && !osk(), "a keyboard is already open");
         toggle();
-        assert!(wait(6000, up));
-        std::thread::sleep(std::time::Duration::from_millis(1500)); // the first click's thread is done
+        assert!(wait(6000, || touch() || osk()));
+        std::thread::sleep(std::time::Duration::from_millis(3000)); // the first click's thread is done
+        println!("touch keyboard: {}, osk: {}", touch(), osk());
+        assert!(touch() != osk(), "one keyboard, and it stays");
         toggle();
-        assert!(wait(6000, || !up()));
+        assert!(wait(6000, || !touch() && !osk()));
     }
 }
