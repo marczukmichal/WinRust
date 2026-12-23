@@ -317,7 +317,10 @@ pub(crate) fn close_bar() {
 /// Draws the power buttons; `cell(start, len)` is the button's rectangle along the bar.
 pub(super) unsafe fn paint_power(dc: HDC, l: &Layout, hot: i32, f_glyph: HFONT, cell: impl Fn(i32, i32) -> RECT) {
     let pill = cell(l.power.0, l.power.1 - l.power.0);
-    let button_font = if mac_dock() { f_glyph } else { navigation_font(cell(0, sc(32)), f_glyph) };
+    // the keyboard on its own stands with the network and volume icons, not with Restart and Shut down: their size, and
+    // no pill of its own at rest
+    let alone = power_keys() == [KEYB];
+    let button_font = if mac_dock() || alone { f_glyph } else { navigation_font(cell(0, sc(32)), f_glyph) };
     if style().glass() {
         // the Oxid bar is glass: a solid pill hides the blur, so use the same soft hover wash as the other dock buttons (#1074)
         SelectObject(dc, button_font);
@@ -330,11 +333,14 @@ pub(super) unsafe fn paint_power(dc: HDC, l: &Layout, hot: i32, f_glyph: HFONT, 
         SelectObject(dc, f_glyph);
         return;
     }
-    fill(dc, pill, mix(pal().bg, pal().hover, 0.6), sc(8));
+    let base = if alone { pal().bg } else { mix(pal().bg, pal().hover, 0.6) };
+    if !alone {
+        fill(dc, pill, base, sc(8));
+    }
     SelectObject(dc, button_font);
     for (i, &k) in power_keys().iter().enumerate() {
         let rc = cell(l.power.0 + i as i32 * sc(32), sc(32));
-        glow(dc, k, hot == k, rc, mix(pal().bg, pal().hover, 0.6), mix(pal().hover, pal().accent, 0.35), sc(8));
+        glow(dc, k, hot == k, rc, base, mix(pal().hover, pal().accent, 0.35), sc(8));
         text(dc, match k { POW_R => "\u{E777}", POW_S => "\u{E7E8}", POW_H => hibernate_glyph(), _ => "\u{E765}" }, rc, pal().text, DT_CENTER);
     }
     SelectObject(dc, f_glyph);
@@ -500,6 +506,35 @@ mod tests {
             let auto = draw(0);
             let fixed = draw(24);
             let reset = draw(0);
+
+            // The touch keyboard on its own: the same size whatever the taskbar buttons' is, no pill, plain gray under
+            // the pointer like the network and volume icons next to it.
+            let profile = PathBuf::from(std::env::var_os("APPDATA").unwrap());
+            std::fs::create_dir_all(&profile).unwrap();
+            set_power_shown(false);
+            set(Opt::Keyboard, 1);
+            assert_eq!(power_keys(), [KEYB]);
+            let rgb = |c| { fill(dc, client, c, 0); GetPixel(dc, 320, 8) };
+            let (bare, gray) = (rgb(pal().bg), rgb(tray::hover::color()));
+            let keyboard = |px, hot| {
+                set(Opt::NavigationIconPx, px);
+                fill(dc, client, pal().bg, 0);
+                paint_power(dc, &l, hot, f, cell);
+                let ink = (304..336).filter(|&x| (14..42).any(|y| GetPixel(dc, x, y) != GetPixel(dc, 320, 8))).count();
+                (ink, GetPixel(dc, 320, 8))
+            };
+            let small = keyboard(0, NONE);
+            assert!(small.0 > 0, "no keyboard icon");
+            assert_eq!(small.1, bare);
+            assert_eq!(keyboard(28, NONE), small);
+            let mut over = keyboard(28, KEYB);
+            for _ in 0..40 {
+                if over.1 == gray { break; } // the highlight fades in
+                thread::sleep(std::time::Duration::from_millis(20));
+                over = keyboard(28, KEYB);
+            }
+            assert_eq!(over.1, gray);
+            let _ = std::fs::remove_dir_all(&profile);
             SelectObject(dc, prev);
             SelectObject(dc, old);
             DeleteObject(bitmap);
