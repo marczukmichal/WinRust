@@ -76,6 +76,12 @@ fn choice<T: Copy + PartialEq + 'static>(label: &str, opts: &[(T, String)], cur:
         }
     })
 }
+/// The size of the apps' icons and of the bar's own buttons (Start, Search, Task View, power). 0 = Auto: the apps' follow
+/// the bar size, the buttons' the "Icons" percentage.
+fn set_bar_icon_px(v: u32) {
+    crate::set_opt(Opt::AppIconPx, v);
+    crate::set_opt(Opt::NavigationIconPx, v);
+}
 fn flip(o: Opt) {
     crate::set_opt(o, (crate::opt(o) == 0) as u32);
 }
@@ -142,7 +148,7 @@ unsafe fn reset_section(h: HWND, s: usize) {
             st::set_icon_size(60);
             st::set_autohide_mode(st::AutoHide::Off);
             st::set_floating(false);
-            off!(Opt::HideDelay, Opt::FitContent, Opt::AppIconPx, Opt::NoIconContrast, Opt::IndicatorStyle, Opt::Attention, Opt::FontPct, Opt::FloatDock, Opt::Spacing, Opt::TrayIconPx);
+            off!(Opt::HideDelay, Opt::FitContent, Opt::AppIconPx, Opt::NavigationIconPx, Opt::NoIconContrast, Opt::IndicatorStyle, Opt::Attention, Opt::FontPct, Opt::FloatDock, Opt::Spacing, Opt::TrayIconPx);
             reload_icons();
             refresh_buttons();
             second::invalidate();
@@ -976,9 +982,6 @@ unsafe fn rows(s: usize) -> Vec<Row> {
             let icons: Vec<_> = [50u8, 60, 70, 80, 90, 100].into_iter().map(|v| (v, pct(v))).collect();
             let mut app_icons = vec![(0u32, t!("Авто", "Auto", ja: "自動", pt: "Auto", zh: "自动", tw: "自動", uk: "Авто").to_string())];
             app_icons.extend(crate::APP_ICON_SIZES.iter().map(|&v| (v, format!("{v} px"))));
-            let mut nav_icons = app_icons.clone();
-            nav_icons[0].1 = t!("Как у значков", "Use Icons", ja: "連動", pt: "Seguir ícones", zh: "跟随原设置", es: "Usar iconos", de: "Wie Symbole", fr: "Selon les icônes", tr: "Simgeler gibi", tw: "跟隨原設定", ko: "아이콘 기준", uk: "Як у значків").to_string();
-            let nav = crate::opt(Opt::NavigationIconPx);
             let texts: Vec<_> = [85u32, 100, 110, 125].into_iter().map(|v| (v, pct(v))).collect();
             // room around the app icons (SPACING_AIR), narrowest first
             let spacings: Vec<(u32, String)> = [
@@ -1023,24 +1026,20 @@ unsafe fn rows(s: usize) -> Vec<Row> {
                     second::invalidate();
                     relook(false);
                 }),
-                choice(t!("Значки кнопок панели", "Taskbar button icons", ja: "タスク バーのボタン アイコン", pt: "Ícones dos botões", zh: "任务栏按钮图标", es: "Iconos de los botones", de: "Taskleistensymbole", fr: "Icônes des boutons", tr: "Görev çubuğu düğmeleri", tw: "工作列按鈕圖示", ko: "작업 표시줄 단추 아이콘", uk: "Значки кнопок панелі завдань"),
-                    &nav_icons, if crate::APP_ICON_SIZES.contains(&nav) { nav } else { 0 }, |v| {
-                        crate::set_opt(Opt::NavigationIconPx, v);
-                        second::invalidate();
-                        relook(false);
-                    }),
+                // one size for the apps' icons and the bar's own buttons. The two are stored apart, so sizes that differ stay
+                // until one is picked here: a click on the size already shown (the apps') sets both too
+                choice(t!("Значки программ и кнопок", "App and button icons", ja: "アプリとボタンのアイコン", pt: "Ícones dos aplicativos e botões", zh: "应用和按钮图标", es: "Iconos de aplicaciones y botones", de: "App- und Schaltflächensymbole", fr: "Icônes des applis et des boutons", tr: "Uygulama ve düğme simgeleri", tw: "應用程式與按鈕圖示", ko: "앱 및 단추 아이콘", uk: "Значки програм і кнопок"), &app_icons, crate::opt(Opt::AppIconPx), |v| {
+                    set_bar_icon_px(v);
+                    reload_icons(); // loaded again at exactly the new size: a stretched icon blurs
+                    refresh_buttons();
+                    second::invalidate();
+                    relook(false);
+                }),
                 choice(t!("Значки трея", "Tray icons", ja: "トレイ アイコン", pt: "Ícones da bandeja", zh: "托盘图标", es: "Iconos de la bandeja", de: "Infobereichsymbole", fr: "Icônes de notification", tr: "Sistem tepsisi simgeleri", tw: "系統匣圖示", ko: "트레이 아이콘", uk: "Значки трея"), &[(0u32, "16".to_string()), (18, "18".to_string()), (20, "20".to_string()), (22, "22".to_string())], crate::opt(Opt::TrayIconPx), |v| {
                     crate::set_opt(Opt::TrayIconPx, v);
                     second::invalidate();
                     let popup = TRAYFLY.get();
                     if !popup.is_null() { InvalidateRect(popup, null(), 0); }
-                    relook(false);
-                }),
-                choice(t!("Значки программ", "App icons", ja: "アプリのアイコン", pt: "Ícones dos aplicativos", zh: "应用图标", tw: "應用程式圖示", uk: "Значки програм"), &app_icons, crate::opt(Opt::AppIconPx), |v| {
-                    crate::set_opt(Opt::AppIconPx, v);
-                    reload_icons(); // loaded again at exactly the new size: a stretched icon blurs
-                    refresh_buttons();
-                    second::invalidate();
                     relook(false);
                 }),
                 toggle(t!("Коррекция контраста значков", "Icon contrast correction", ja: "アイコンのコントラスト補正", pt: "Correção de contraste dos ícones", zh: "图标对比度校正", es: "Corrección de contraste de iconos", de: "Kontrastkorrektur für Symbole", fr: "Correction du contraste des icônes", tr: "Simge kontrast düzeltmesi", tw: "圖示對比度校正", ko: "아이콘 대비 보정", uk: "Корекція контрасту значків"), crate::opt(Opt::NoIconContrast) == 0, || {
@@ -2435,11 +2434,13 @@ mod tests {
     }
 
     #[test]
-    fn navigation_icons_have_a_separate_size_picker() {
+    fn one_picker_sizes_the_app_icons_and_the_buttons() {
         let page = unsafe { rows(2) };
-        let row = page.iter().find(|r| r.label == "Значки кнопок панели").expect("navigation icon size picker");
-        let Kind::Choice(values, _) = &row.kind else { panic!("expected size choices") };
-        assert_eq!(values, &["Как у значков", "16 px", "20 px", "24 px", "28 px", "32 px"]);
+        let sizes: Vec<_> = page.iter().filter(|r| matches!(&r.kind, Kind::Choice(v, _) if v.iter().any(|s| s == "28 px"))).collect();
+        assert_eq!(sizes.len(), 1);
+        assert_eq!(sizes[0].label, "Значки программ и кнопок");
+        let Kind::Choice(values, _) = &sizes[0].kind else { unreachable!() };
+        assert_eq!(values, &["Авто", "16 px", "20 px", "24 px", "28 px", "32 px"]);
     }
 
     #[test]
