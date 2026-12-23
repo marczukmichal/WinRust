@@ -67,6 +67,7 @@ The taskbar replacement. `main.rs` holds types, shared state, the window procedu
 | `switcher.rs` | the Alt+Tab grid. |
 | `taskbar.rs` | hiding the stock Windows taskbar and bringing it back. |
 | `thumbs.rs` | window cards with live DWM previews: the Alt+Tab grid and the previews above an app button (#92). |
+| `touchkb.rs` | the touch keyboard button: the touch keyboard, else the classic on-screen one when none shows (#1539). |
 | `touchpad.rs` | the precision touchpad's contacts through Raw Input, put together into frames for `gesture.rs`; acts on a recognized swipe. |
 | `tray.rs` | the tray host and its icons |
 | `tray_icon.rs` | The rule for a tray icon update (NIF_ICON), kept free of Windows types so it can be tested on any host. |

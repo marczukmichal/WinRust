@@ -94,6 +94,7 @@ mod snapview; // the drag-to-edge snap's rule and its preview while dragging
 mod winkeys; // Win+arrow keys without Explorer: the snap table and its geometry, pure (host-tested)
 mod jump; // the apps' own jump lists in the right-click menu
 mod gesture; // three-finger touchpad swipes: the rule, pure (host-tested)
+mod touchkb; // the touch keyboard button: the touch keyboard, else osk
 mod touchpad; // the touchpad's contacts through Raw Input, for those swipes
 use geometry::*;
 pub(crate) use options::*;
@@ -680,7 +681,7 @@ unsafe fn click_after_press(h: i32, left: bool, mid: bool, press: Option<ToggleP
         SHOWDESK if left => winrust_common::desktop::toggle(),
         POW_R | POW_S | POW_H if left => power_click(h),
         POW_R => restart_menu(tip_cx(&bar_layout(BAR.load(Relaxed) as HWND), POW_R)),
-        KEYB if left => fly::touch_keyboard(),
+        KEYB if left => touchkb::toggle(),
         TRASH if left => { open(&wide("shell:RecycleBinFolder")); }
         TRASH => {
             let items = vec![fly::MItem::new(t!("Очистить корзину", "Empty Recycle Bin", ja: "ごみ箱を空にする", pt: "Esvaziar Lixeira", zh: "清空回收站", es: "Vaciar la Papelera", de: "Papierkorb leeren", fr: "Vider la Corbeille", tr: "Geri Dönüşüm Kutusunu boşalt", tw: "清理資源回收筒", ko: "휴지통 비우기", uk: "Очистити Кошик"))];

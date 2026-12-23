@@ -1670,7 +1670,7 @@ unsafe fn run_act(a: Act, rect: RECT, x: i32) {
             open(&wide(u));
             close();
         }
-        Act::Keyboard => touch_keyboard(), // the panel stays open: the keys go to its search field
+        Act::Keyboard => crate::touchkb::toggle(), // the panel stays open: the keys go to its search field
         Act::Link(i) => {
             link_go(i as usize);
             close();
